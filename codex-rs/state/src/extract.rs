@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 const IMAGE_ONLY_USER_MESSAGE_PLACEHOLDER: &str = "[Image]";
+const SESSION_TITLE_MAX_LEN: usize = 120;
 
 /// Apply a rollout item to the metadata structure.
 pub fn apply_rollout_item(
@@ -91,9 +92,9 @@ fn apply_event_msg(metadata: &mut ThreadMetadata, event: &EventMsg) {
                 metadata.first_user_message = user_message_preview(user);
             }
             if metadata.title.is_empty() {
-                let title = strip_user_message_prefix(user.message.as_str());
+                let title = summarize_for_label(strip_user_message_prefix(user.message.as_str()));
                 if !title.is_empty() {
-                    metadata.title = title.to_string();
+                    metadata.title = title;
                 }
             }
         }
@@ -115,6 +116,22 @@ fn strip_user_message_prefix(text: &str) -> &str {
         Some(idx) => text[idx + USER_MESSAGE_BEGIN.len()..].trim(),
         None => text.trim(),
     }
+}
+
+fn summarize_for_label(text: &str) -> String {
+    let first_line = text.lines().next().unwrap_or_default().trim();
+    truncate(first_line, SESSION_TITLE_MAX_LEN)
+}
+
+fn truncate(text: &str, max_len: usize) -> String {
+    if text.chars().count() <= max_len {
+        return text.to_string();
+    }
+    let prefix = text
+        .chars()
+        .take(max_len.saturating_sub(3))
+        .collect::<String>();
+    format!("{prefix}...")
 }
 
 fn user_message_preview(user: &UserMessageEvent) -> Option<String> {
@@ -220,8 +237,18 @@ mod tests {
 
         apply_rollout_item(&mut metadata, &item, "test-provider");
 
-        assert_eq!(metadata.first_user_message.as_deref(), Some(full_message.as_str()));
+        assert_eq!(
+            metadata.first_user_message.as_deref(),
+            Some(full_message.as_str())
+        );
         assert_eq!(metadata.title, format!("{}...", "a".repeat(117)));
+    }
+
+    #[test]
+    fn summarize_for_label_trims_first_line_and_truncates_by_chars() {
+        let label = super::summarize_for_label(&format!("  {}\nsecond line", "é".repeat(130)));
+
+        assert_eq!(label, format!("{}...", "é".repeat(117)));
     }
 
     #[test]
