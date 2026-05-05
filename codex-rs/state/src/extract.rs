@@ -206,6 +206,25 @@ mod tests {
     }
 
     #[test]
+    fn event_msg_user_message_title_uses_short_label_fallback() {
+        let mut metadata = metadata_for_test();
+        let first_line = "a".repeat(130);
+        let second_line = "second line should not be part of the title";
+        let full_message = format!("{first_line}\n{second_line}");
+        let item = RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {
+            message: format!("{USER_MESSAGE_BEGIN} {full_message}"),
+            images: Some(vec![]),
+            local_images: vec![],
+            text_elements: vec![],
+        }));
+
+        apply_rollout_item(&mut metadata, &item, "test-provider");
+
+        assert_eq!(metadata.first_user_message.as_deref(), Some(full_message.as_str()));
+        assert_eq!(metadata.title, format!("{}...", "a".repeat(117)));
+    }
+
+    #[test]
     fn thread_name_update_replaces_title_without_changing_first_user_message() {
         let mut metadata = metadata_for_test();
         metadata.title = "actual user request".to_string();
